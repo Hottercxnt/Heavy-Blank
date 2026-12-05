@@ -1,16 +1,24 @@
-"""Build the public website copy of Orbit Hop into docs/ (served by GitHub Pages).
+"""Build the public website copy of Orbit Hop into docs/ (served by GitHub Pages),
+and an upload-ready zip for itch.io into itch/orbit-hop-itch.zip.
 
 index.html at the repo root is the source (it is also published as a Claude artifact,
 which adds its own page skeleton). This script wraps it in a full HTML document and adds
 the web-app manifest, icons and an offline service worker.
 Run: python3 tools/build_site.py   (icons are rendered with Playwright from tools/icon.svg)
 """
-import hashlib, json, pathlib, subprocess
+import hashlib, json, pathlib, subprocess, zipfile
 
 root = pathlib.Path(__file__).resolve().parent.parent
 out = root / "docs"
 out.mkdir(exist_ok=True)
 src = (root / "index.html").read_text()
+# Online leaderboard settings (public by design: Supabase's anon key is meant to ship in web pages).
+cfg = root / "tools/leaderboard.json"
+if cfg.exists():
+    lb = json.loads(cfg.read_text())
+    marker = "const LB={url:'',key:''};"
+    assert marker in src, "leaderboard marker missing from index.html"
+    src = src.replace(marker, "const LB=" + json.dumps({"url": lb["url"].rstrip("/"), "key": lb["key"]}) + ";")
 ver = hashlib.sha1(src.encode()).hexdigest()[:8]
 
 head = """<!doctype html>
@@ -53,6 +61,12 @@ self.addEventListener('fetch',e=>{{
 }});
 """)
 (out / ".nojekyll").write_text("")
+
+# itch.io build: same game, no service worker or install files (itch hosts it in a frame).
+itch = root / "itch"
+itch.mkdir(exist_ok=True)
+with zipfile.ZipFile(itch / "orbit-hop-itch.zip", "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("index.html", '<!doctype html>\n<html lang="en">\n<meta charset="utf-8">\n' + src + "\n</html>\n")
 
 js = """
 const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();const p=await b.newPage();

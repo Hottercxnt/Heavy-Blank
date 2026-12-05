@@ -99,6 +99,28 @@ body.menu .mid{visibility:hidden}
 .buy{min-width:74px;min-height:44px;border-radius:999px;background:var(--gold);color:#2a1060;font-weight:800;font-size:16px;padding:6px 12px;white-space:nowrap}
 .buy.max{background:rgba(255,255,255,.12);color:var(--soft)}
 .share{font-size:14px;background:rgba(0,0,0,.3);border-radius:10px;padding:8px;margin:10px 0 0;-webkit-user-select:text;user-select:text}
+.row3 .alt{font-size:17px;padding:8px 2px}
+input{-webkit-user-select:text;user-select:text;font:inherit;font-size:16px}
+.screen.top{justify-content:flex-start}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:14px;padding:4px;border-radius:999px;background:var(--card);width:min(440px,100%)}
+.tab{min-height:44px;border-radius:999px;font-weight:800;color:var(--soft)}
+.tab.on{background:var(--gold);color:#2a1060}
+.nameform{width:min(440px,100%);background:var(--card);border:2px solid var(--edge);border-radius:18px;padding:12px;text-align:left}
+.nameform label{display:block;font-size:15px;color:var(--soft);margin-bottom:8px}
+.nameform div{display:flex;gap:8px}
+.nameform input{flex:1;min-height:44px;border-radius:12px;border:2px solid var(--edge);background:rgba(0,0,0,.25);color:#fff;padding:0 12px}
+.me{font-size:15px;color:var(--soft)}
+.me button{color:var(--gold);font-weight:800;text-decoration:underline;padding:6px}
+.board{list-style:none;margin:0;padding:0;width:min(440px,100%);display:grid;gap:6px;text-align:left}
+.board li{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 14px;border-radius:14px;background:var(--card);border:2px solid transparent;font-size:17px}
+.board .rk{font-weight:800;color:var(--soft)}
+.board li:nth-child(-n+3) .rk{color:var(--gold)}
+.board .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.board b{color:var(--gold);font-variant-numeric:tabular-nums}
+.board li.mine{border-color:var(--gold)}
+.board li.msg{display:block;text-align:center;color:var(--soft)}
+.board li.msg .buy{margin-top:10px}
+.pushdown{margin-top:auto}
 @media(prefers-reduced-motion:no-preference){.orb{animation:throb 1.6s ease-in-out infinite}.ring{animation:spin 3.2s linear infinite}.d2{animation:bob 5s ease-in-out infinite}}
 @keyframes throb{50%{transform:scale(1.06)}}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -131,6 +153,7 @@ body.menu .mid{visibility:hidden}
       <button class="alt" id="bDaily">Daily<small id="dailyInfo"></small></button>
       <button class="alt" id="bBoosts">Boosts<small id="boostInfo"></small></button>
       <button class="alt" id="bSkins">Skins<small id="skinInfo"></small></button>
+      <button class="alt" id="bRanks" hidden>Ranks<small>Top 50</small></button>
     </div>
   </div>
 </div>
@@ -151,9 +174,8 @@ body.menu .mid{visibility:hidden}
     <div class="row3">
       <button class="alt" id="bMenu">Menu</button>
       <button class="alt" id="bBoosts2">Boosts<small id="boostInfo2"></small></button>
-      <button class="alt" id="bShare" hidden>Share<small>Copy score</small></button>
+      <button class="alt" id="bRanks2" hidden>Ranks<small id="postInfo">Top 50</small></button>
     </div>
-    <p class="share" id="shareTxt" hidden></p>
   </div>
 </div>
 
@@ -164,6 +186,24 @@ body.menu .mid{visibility:hidden}
   </div>
   <div class="blist" id="boostList"></div>
   <button class="alt wide sticky" id="bBack2">Back</button>
+</div>
+
+<div class="screen dim top" id="ranks" hidden>
+  <div class="col">
+    <h2 class="h2">Leaderboard</h2>
+    <div class="tabs"><button class="tab on" id="tabAll">All-time</button><button class="tab" id="tabDay">Today's daily</button></div>
+  </div>
+  <form class="nameform" id="nameForm" hidden>
+    <label for="nameIn">Pick a name to post your best scores</label>
+    <div><input id="nameIn" maxlength="12" autocomplete="off" autocapitalize="words" placeholder="Your name"><button class="buy" type="submit">Save</button></div>
+  </form>
+  <div class="me" id="meLine" hidden></div>
+  <ol class="board" id="board"></ol>
+  <div class="col pushdown">
+    <button class="alt wide" id="bShare" hidden>Copy today's result</button>
+    <p class="share" id="shareTxt" hidden></p>
+  </div>
+  <button class="alt wide sticky" id="bBack3">Back</button>
 </div>
 
 <div class="screen dim" id="skins" hidden>
@@ -206,13 +246,68 @@ const BOOSTS=[
   {id:'shield',name:'Shield start',max:3,base:45,fx:l=>['No starting shield','Start every run shielded','Shielded + new one every 20 planets','Shielded + new one every 12 planets'][l]},
   {id:'mult',name:'Star multiplier',max:5,base:35,fx:l=>'Run payout ×'+(1+l*.2).toFixed(1)}];
 const cost=(b,l)=>Math.round(b.base*Math.pow(1.9,l));
-const DEF={best:0,bank:0,owned:['classic'],skin:'classic',mute:false,daily:{},boosts:{},hops:0};
+const DEF={best:0,bank:0,owned:['classic'],skin:'classic',mute:false,daily:{},boosts:{},hops:0,name:'',pid:'',posted:{free:0,daily:{}}};
+/* Online leaderboard (Supabase). Filled in by tools/build_site.py for the public website; empty here, so the leaderboard stays hidden. */
+const LB={url:'',key:''};
 let S={...DEF};
-function clean(){S.best=+S.best||0;S.bank=+S.bank||0;S.hops=+S.hops||0;if(!Array.isArray(S.owned))S.owned=['classic'];if(!SKINS.some(k=>k.id===S.skin))S.skin='classic';if(!S.daily||typeof S.daily!=='object')S.daily={};if(!S.boosts||typeof S.boosts!=='object')S.boosts={};S.mute=!!S.mute}
+function clean(){S.best=+S.best||0;S.bank=+S.bank||0;S.hops=+S.hops||0;if(!Array.isArray(S.owned))S.owned=['classic'];if(!SKINS.some(k=>k.id===S.skin))S.skin='classic';if(!S.daily||typeof S.daily!=='object')S.daily={};if(!S.boosts||typeof S.boosts!=='object')S.boosts={};S.mute=!!S.mute;S.name=typeof S.name==='string'?S.name.slice(0,12):'';S.pid=typeof S.pid==='string'?S.pid.slice(0,64):'';if(!S.posted||typeof S.posted!=='object')S.posted={free:0,daily:{}};if(!S.posted.daily||typeof S.posted.daily!=='object')S.posted.daily={}}
 function load(){try{const j=JSON.parse(localStorage.getItem('orbitHop2')||'null');if(j)S={...DEF,...j};const old=+localStorage.getItem('orbitHopBest')||0;if(old>(+S.best||0))S.best=old}catch(e){}clean()}
 function save(){try{const keys=Object.keys(S.daily).sort();while(keys.length>20)delete S.daily[keys.shift()];localStorage.setItem('orbitHop2',JSON.stringify(S))}catch(e){}}
 const skin=()=>SKINS.find(k=>k.id===S.skin);
 const lv=id=>Math.min(+S.boosts[id]||0,BOOSTS.find(b=>b.id===id).max);
+
+/* ---------- online leaderboard ---------- */
+const lbOn=()=>!!(LB.url&&LB.key);
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function pid(){if(!S.pid){S.pid=(self.crypto&&crypto.randomUUID)?crypto.randomUUID():'p'+Date.now().toString(36)+Math.random().toString(36).slice(2);save()}return S.pid}
+async function lbFetch(path,opt={}){
+  const r=await fetch(LB.url+'/rest/v1/'+path,{...opt,headers:{apikey:LB.key,Authorization:'Bearer '+LB.key,'Content-Type':'application/json',...(opt.headers||{})}});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  return r.status===200?r.json():null;
+}
+let syncing=null;
+function syncScores(){
+  if(!lbOn()||!S.name)return Promise.resolve(false);
+  if(syncing)return syncing;
+  syncing=(async()=>{
+    let posted=false;
+    try{
+      const rows=[],k=todayKey(),d=S.daily[k]||0;
+      if(S.best>(+S.posted.free||0))rows.push({mode:'free',score:S.best,day:null});
+      if(d>(+S.posted.daily[k]||0))rows.push({mode:'daily',score:d,day:k});
+      for(const r of rows){
+        await lbFetch('scores',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({...r,name:S.name,player:pid()})});
+        if(r.mode==='free')S.posted.free=r.score;else S.posted.daily={[r.day]:r.score};
+        save();posted=true;
+      }
+    }catch(e){}
+    syncing=null;return posted;
+  })();
+  return syncing;
+}
+let tab='all',editName=false;
+function ranksUI(){
+  const named=!!S.name&&!editName;
+  $('nameForm').hidden=named;$('meLine').hidden=!named;
+  if(named)$('meLine').innerHTML='Playing as <b style="color:#fff">'+esc(S.name)+'</b> <button id="chgName">Change</button>';
+  else $('nameIn').value=S.name;
+  $('tabAll').classList.toggle('on',tab==='all');$('tabDay').classList.toggle('on',tab==='day');
+  $('bShare').hidden=tab!=='day'||!S.daily[todayKey()];$('bShare').textContent="Copy today's result";$('shareTxt').hidden=true;
+}
+let boardReq=0;
+async function loadBoard(){
+  const el=$('board'),id=++boardReq;el.innerHTML='<li class="msg">Loading…</li>';
+  try{
+    const q=tab==='all'?'leaderboard_all?select=name,score,player&order=score.desc&limit=50':'leaderboard_daily?select=name,score,player&day=eq.'+todayKey()+'&order=score.desc&limit=50';
+    const rows=await lbFetch(q);if(id!==boardReq)return;
+    if(!rows||!rows.length){el.innerHTML='<li class="msg">'+(tab==='all'?'No scores yet. Be the first!':"Nobody has posted today's daily yet.")+'</li>';return}
+    el.innerHTML=rows.map((r,i)=>`<li class="${r.player===S.pid?'mine':''}"><span class="rk">${i+1}</span><span class="nm">${esc(r.name)}</span><b>${(+r.score)|0}</b></li>`).join('');
+  }catch(e){
+    if(id!==boardReq)return;
+    el.innerHTML='<li class="msg">Couldn\'t load scores. Check your connection.<br><button class="buy" id="retry">Try again</button></li>';
+  }
+}
+function openRanks(from){audio();sfx('click');backTo=from;editName=false;tab=mode==='daily'&&from==='over'?'day':'all';ranksUI();show('ranks');syncScores().then(loadBoard)}
 
 /* ---------- daily seed ---------- */
 function todayKey(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
@@ -361,7 +456,10 @@ function die(cause){
   $('earn').innerHTML=rows.map(r=>`<div><span>${r[0]}</span><b>+${r[1]} ★</b></div>`).join('')+`<div class="tot"><span>Earned</span><b id="eTot">+0 ★</b></div>`;
   const tips=['Tap when the dotted line points at the next planet.','Moving planets? Lead your shot a little.','Black holes bend your path. Use them to curve around.','Long orbit gives you more time to line up shots.','Star multiplier boosts every run’s payout.'];
   $('oMsg').textContent=nextGoal()||tips[(R()*tips.length)|0];
-  $('bShare').hidden=mode!=='daily';$('bShare').firstChild.textContent='Share';$('shareTxt').hidden=true;
+  if(lbOn()){
+    $('postInfo').textContent=S.name?'Top 50':'Add your name';
+    syncScores().then(ok=>{if(ok&&state==='over')$('postInfo').textContent='Score posted!'});
+  }
   show('over');
   const t0=performance.now(),dur=Math.min(1200,300+total*60),id=++countAnim;let shown=0;
   const tick=now=>{if(id!==countAnim)return;const k=Math.min(1,(now-t0)/dur),v=Math.round(total*k);if(v!==shown){shown=v;$('eTot').textContent='+'+v+' ★';sfx('tick',v)}if(k<1)requestAnimationFrame(tick)};
@@ -374,7 +472,8 @@ function nextGoal(){
   return S.bank>=best.c?'You can afford '+best.b.name+' now!':(best.c-S.bank)+' more ★ for '+best.b.name+'.';
 }
 function show(id){
-  for(const p of['title','over','skins','boosts'])$(p).hidden=p!==id;
+  for(const p of['title','over','skins','boosts','ranks'])$(p).hidden=p!==id;
+  $('bRanks').hidden=$('bRanks2').hidden=!lbOn();
   document.body.classList.toggle('menu',!!id);
   if(id==='title')menuUI();
   hud();
@@ -384,7 +483,7 @@ function menuUI(){
   $('tBest').textContent=S.best?'Best '+S.best+' · '+S.hops+' planets total':'Can you reach 10?';
   $('dailyInfo').textContent=d?'Best '+d:'New today';
   const can=BOOSTS.some(b=>lv(b.id)<b.max&&S.bank>=cost(b,lv(b.id)));
-  $('boostInfo').textContent=can?'Upgrade ready':'★ '+S.bank;
+  $('boostInfo').textContent=can?'Ready!':'★ '+S.bank;
   $('skinInfo').textContent=sk.name;
   document.documentElement.style.setProperty('--sc',sk.core);document.documentElement.style.setProperty('--sg',sk.glow);
 }
@@ -428,17 +527,34 @@ $('bSkins').addEventListener('click',()=>{audio();sfx('click');skinsUI();show('s
 $('bBoosts').addEventListener('click',()=>openBoosts('title'));
 $('bBoosts2').addEventListener('click',()=>openBoosts('over'));
 $('bBack').addEventListener('click',()=>{sfx('click');show('title')});
-$('bBack2').addEventListener('click',()=>{sfx('click');if(backTo==='over'){show('over');$('oMsg').textContent=nextGoal()}else show('title')});
+function goBack(){sfx('click');if(backTo==='over'){show('over');$('oMsg').textContent=nextGoal()}else show('title')}
+$('bBack2').addEventListener('click',goBack);
+$('bBack3').addEventListener('click',goBack);
+$('bRanks').addEventListener('click',()=>openRanks('title'));
+$('bRanks2').addEventListener('click',()=>openRanks('over'));
+$('tabAll').addEventListener('click',()=>{if(tab==='all')return;tab='all';sfx('click');ranksUI();loadBoard()});
+$('tabDay').addEventListener('click',()=>{if(tab==='day')return;tab='day';sfx('click');ranksUI();loadBoard()});
+$('ranks').addEventListener('click',e=>{
+  if(e.target.id==='chgName'){editName=true;ranksUI();$('nameIn').focus()}
+  if(e.target.id==='retry')loadBoard();
+});
+$('nameForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const v=$('nameIn').value.replace(/[^\p{L}\p{N} _.\-]/gu,'').replace(/\s+/g,' ').trim().slice(0,12);
+  if(!v){$('nameIn').focus();return}
+  if(v!==S.name){S.name=v;S.posted={free:0,daily:{}};save()}
+  editName=false;$('nameIn').blur();sfx('buy');ranksUI();syncScores().then(loadBoard);
+});
 $('bAgain').addEventListener('click',()=>startRun(mode));
 $('bMenu').addEventListener('click',()=>{sfx('click');menu()});
 $('bShare').addEventListener('click',()=>{
-  const txt='Orbit Hop daily '+todayKey()+': '+score+' points';
+  const txt='Orbit Hop daily '+todayKey()+': '+(S.daily[todayKey()]||0)+' points';
   const fail=()=>{$('shareTxt').textContent=txt;$('shareTxt').hidden=false};
-  try{navigator.clipboard.writeText(txt).then(()=>{$('bShare').firstChild.textContent='Copied!'},fail)}catch(e){fail()}
+  try{navigator.clipboard.writeText(txt).then(()=>{$('bShare').textContent='Copied!'},fail)}catch(e){fail()}
 });
 cv.addEventListener('pointerdown',e=>{e.preventDefault();audio();if(state==='play'&&player.mode==='orbit')launch()},{passive:false});
 window.addEventListener('keydown',e=>{
-  if(e.code!=='Space'&&e.code!=='Enter')return;if(e.target.tagName==='BUTTON')return;e.preventDefault();
+  if(e.code!=='Space'&&e.code!=='Enter')return;if(e.target.tagName==='BUTTON'||e.target.tagName==='INPUT')return;e.preventDefault();
   if(state==='title')startRun('free');else if(state==='over'&&t-deadAt>.6&&!$('over').hidden)startRun(mode);else if(state==='play'&&player.mode==='orbit')launch();
 });
 

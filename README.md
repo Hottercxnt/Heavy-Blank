@@ -17,3 +17,6 @@ A one-thumb arcade game for your phone. Tap to fling your comet off a planet and
 | `docs/` | The public website copy served by GitHub Pages: built from `index.html`, with an app manifest, icons and an offline service worker |
 | `tools/build_site.py` | Rebuilds `docs/` after the game changes: `python3 tools/build_site.py` |
 | `tools/icon.svg` | The app icon |
+| `tools/supabase.sql` | Database setup for the online leaderboard (run once in Supabase) |
+| `tools/leaderboard.json` | Leaderboard address and public key, added to the website build (once set up) |
+| `itch/` | itch.io upload zip, cover, screenshots and page text (`ITCH_PAGE.md`); images made by `node tools/itch_assets.js` |
