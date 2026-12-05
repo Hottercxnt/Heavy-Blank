@@ -1,0 +1,192 @@
+<title>Orbit Hop</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a bright arcade toy
+   IDEA a little comet hopping between cartoon planets that watch you fly
+   PICTURE the full-screen canvas: night sky, characterful planets, glowing comet
+   COLOUR deep violet sky, white ink, candy planets, gold for stars
+   TYPE Baloo 2 for everything
+   LAYOUT one screen: score at top, play fills it, prompts in the lower middle */
+:root{color-scheme:dark;--bg:#140a2e;--ink:#fff;--gold:#ffd24a;--soft:#c9b8ff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.4 "Baloo 2",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.hud{position:fixed;left:0;right:0;top:0;padding-top:calc(env(safe-area-inset-top,0px) + 14px);text-align:center;pointer-events:none}
+#score{font-size:clamp(44px,12vw,64px);font-weight:800;line-height:1;text-shadow:0 3px 0 rgba(0,0,0,.25)}
+#best{font-size:15px;color:var(--soft);font-weight:600}
+.panel{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 104px);transform:translateX(-50%);width:min(340px,calc(100% - 32px));text-align:center;pointer-events:none;background:rgba(20,10,46,.72);border:2px solid rgba(255,255,255,.14);border-radius:24px;padding:20px 20px 18px}
+.panel h1,.panel h2{margin:0;font-size:44px;line-height:1.05;letter-spacing:-.02em;font-weight:800}
+.panel h1 span{color:var(--gold)}
+.panel p{margin:8px 0 0;font-size:16px;color:var(--soft)}
+.panel .big{font-size:20px;color:var(--ink);font-weight:600}
+.tap{display:inline-block;margin-top:14px;padding:10px 22px;border-radius:999px;background:var(--gold);color:#2a1060;font-weight:800;font-size:18px}
+@media(prefers-reduced-motion:no-preference){.tap{animation:pulse 1.4s ease-in-out infinite}}
+@keyframes pulse{50%{transform:scale(1.07)}}
+</style>
+
+<canvas id="c" aria-label="Orbit Hop game"></canvas>
+<div class="hud"><div id="score">0</div><div id="best"></div></div>
+
+<div class="panel" id="title">
+  <h1>Orbit <span>Hop</span></h1>
+  <p>Tap to fling your comet off the planet. Land on the next one before the ring runs out.</p>
+  <div class="tap">Tap to start</div>
+</div>
+<div class="panel" id="over" hidden>
+  <h2>Lost in space</h2>
+  <p class="big">Score <b id="oScore">0</b> · Best <b id="oBest">0</b></p>
+  <p id="oMsg"></p>
+  <div class="tap">Tap to fly again</div>
+</div>
+
+<script>
+{
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+let W=0,H=0,DPR=1;
+function resize(){DPR=Math.min(2,window.devicePixelRatio||1);W=cv.clientWidth||innerWidth;H=cv.clientHeight||innerHeight;cv.width=W*DPR|0;cv.height=H*DPR|0;ctx.setTransform(DPR,0,0,DPR,0,0);}
+const ro=new ResizeObserver(resize);ro.observe(cv);resize();
+
+let seed=11;const srnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const R=Math.random;
+const COLS=[['#ff8a7a','#d8392b'],['#6ff0c0','#169a70'],['#ffd86a','#d99000'],['#8ccdff','#2a6fd0'],['#ff9be4','#c03aa6'],['#c6a6ff','#6b3fd0']];
+const sky=Array.from({length:140},()=>({x:srnd(),y:srnd(),z:.2+srnd()*.8,tw:srnd()*6}));
+
+let state='title',planets=[],gems=[],parts=[],pops=[],cam=0,score=0,best=0,player,cur,t=0,shake=0,deadAt=0,orbitStart=0,made=0;
+
+function loadBest(){try{return +localStorage.getItem('orbitHopBest')||0}catch(e){return 0}}
+function saveBest(){try{localStorage.setItem('orbitHopBest',best)}catch(e){}}
+function buzz(ms){try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}}
+
+function mkPlanet(y,s,first){
+  const r=first?36:Math.max(17,Math.min(38,36-s*.45-R()*10));
+  let amp=s>3?Math.min((s-3)*9,W*.24)*(.4+R()*.6):0;
+  let m=r+30+amp;
+  if(W-2*m<0){amp=Math.max(0,W/2-r-30);m=r+30+amp}
+  const spin=(2.2+Math.min(s*.06,1.9))*(first||R()<.5?1:-1);
+  return {bx:first?W/2:m+R()*(W-2*m),x:W/2,y,r,amp,f:.5+R()*.9,ph:R()*6,c:COLS[(made++)%COLS.length],ring:!first&&R()<.3,w:spin,hold:Math.max(2.1,4.6-s*.11)};
+}
+function top(){return planets[planets.length-1]}
+function fill(){
+  while(top().y>cam-H*.7){
+    const p=top(),s=planets.length+score;
+    const n=mkPlanet(p.y-(H*.23+R()*H*.1),s,false);
+    planets.push(n);
+    if(R()<.5)gems.push({x:(p.bx+n.bx)/2+(R()-.5)*60,y:(p.y+n.y)/2,got:false,ph:R()*6});
+  }
+  planets=planets.filter(p=>p===cur||p.y<cam+H*1.4);
+  gems=gems.filter(g=>g.y<cam+H*1.4);
+}
+function newGame(){
+  planets=[];gems=[];parts=[];pops=[];score=0;made=0;
+  const p0=mkPlanet(H*.72,0,true);planets.push(p0);cur=p0;
+  player={a:-Math.PI/2,mode:'orbit',x:W/2,y:p0.y-50,vx:0,vy:0,flyT:0,trail:[]};
+  cam=p0.y-H*.7;fill();orbitStart=t;hud();
+}
+function hud(){$('score').textContent=score;$('best').textContent=best?'Best '+best:'';}
+function burst(x,y,col,n,sp){for(let i=0;i<n;i++){const a=R()*6.283,v=sp*(.3+R()*.7);parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1,col,s:2+R()*3})}}
+function launch(){
+  const d=Math.sign(cur.w),sp=Math.min(640,520+score*4);
+  player.vx=-Math.sin(player.a)*d*sp;player.vy=Math.cos(player.a)*d*sp;
+  player.mode='fly';player.flyT=0;burst(player.x,player.y,'#fff',8,120);buzz(8);
+}
+function capture(p){
+  cur=p;player.mode='orbit';player.a=Math.atan2(player.y-p.y,player.x-p.x);
+  score++;orbitStart=t;burst(player.x,player.y,p.c[0],22,220);
+  pops.push({x:p.x,y:p.y-p.r-24,txt:'+1',life:1,col:'#fff'});buzz(15);
+  if(score>best){best=score;saveBest()}hud();fill();
+}
+function die(){
+  state='over';deadAt=t;shake=14;burst(player.x,player.y,'#ffe38a',30,260);buzz([30,40,30]);
+  if(score>best)best=score;saveBest();hud();
+  $('oScore').textContent=score;$('oBest').textContent=best;
+  const msgs=['Tap when the comet points at the next planet.','Moving planets? Lead your shot a little.','Planets spin both ways. Watch the arrow.','Grab the gold stars for bonus points.'];
+  $('oMsg').textContent=score>=best&&score>0?'New best!':msgs[(R()*msgs.length)|0];
+  $('over').hidden=false;
+}
+function tap(){
+  if(state==='title'){state='play';orbitStart=t;$('title').hidden=true;return}
+  if(state==='play'&&player.mode==='orbit'){launch();return}
+  if(state==='over'&&t-deadAt>.55){newGame();state='play';$('over').hidden=true}
+}
+window.addEventListener('pointerdown',e=>{e.preventDefault();tap()},{passive:false});
+window.addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();tap()}});
+
+function update(dt){
+  t+=dt;
+  for(const p of planets)p.x=p.bx+Math.sin(t*p.f+p.ph)*p.amp;
+  if(state!=='over'){
+    if(player.mode==='orbit'){
+      player.a+=cur.w*dt;const rr=cur.r+16;
+      player.x=cur.x+Math.cos(player.a)*rr;player.y=cur.y+Math.sin(player.a)*rr;
+      if(state==='play'&&t-orbitStart>cur.hold)launch();
+    }else{
+      player.x+=player.vx*dt;player.y+=player.vy*dt;player.flyT+=dt;
+      for(const p of planets)if(p!==cur&&Math.hypot(player.x-p.x,player.y-p.y)<p.r+22){capture(p);break}
+      for(const g of gems)if(!g.got&&Math.hypot(player.x-g.x,player.y-g.y)<26){g.got=true;score++;hud();if(score>best){best=score;saveBest()}burst(g.x,g.y,'#ffd24a',16,180);pops.push({x:g.x,y:g.y-20,txt:'+1 ★',life:1,col:'#ffd24a'})}
+      if(player.mode==='fly'&&(player.x<-30||player.x>W+30||player.y>cam+H+30||player.y<cam-30||player.flyT>3))die();
+    }
+    player.trail.push({x:player.x,y:player.y});if(player.trail.length>16)player.trail.shift();
+  }else if(player.trail.length)player.trail.shift();
+  const camT=cur.y-H*.7;cam+=(camT-cam)*Math.min(1,dt*3.5);
+  for(const q of parts){q.x+=q.vx*dt;q.y+=q.vy*dt;q.vx*=.96;q.vy*=.96;q.life-=dt*1.6}
+  parts=parts.filter(q=>q.life>0);
+  for(const q of pops){q.y-=40*dt;q.life-=dt*1.2}
+  pops=pops.filter(q=>q.life>0);
+  shake*=.88;
+}
+
+function drawPlanet(p){
+  const {x,y,r}=p;
+  if(p.ring){ctx.save();ctx.translate(x,y);ctx.rotate(-.35);ctx.beginPath();ctx.ellipse(0,0,r*1.75,r*.45,0,Math.PI,2*Math.PI);ctx.strokeStyle=p.c[0];ctx.globalAlpha=.6;ctx.lineWidth=5;ctx.stroke();ctx.restore()}
+  const g=ctx.createRadialGradient(x-r*.4,y-r*.45,r*.1,x,y,r);g.addColorStop(0,'#fff');g.addColorStop(.18,p.c[0]);g.addColorStop(1,p.c[1]);
+  ctx.globalAlpha=1;ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();
+  ctx.save();ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.clip();ctx.fillStyle='rgba(30,0,60,.22)';ctx.beginPath();ctx.arc(x+r*.45,y+r*.5,r*1.05,0,7);ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,.14)';ctx.beginPath();ctx.arc(x-r*.3,y+r*.35,r*.18,0,7);ctx.arc(x+r*.35,y-r*.2,r*.12,0,7);ctx.fill();ctx.restore();
+  if(p.ring){ctx.save();ctx.translate(x,y);ctx.rotate(-.35);ctx.beginPath();ctx.ellipse(0,0,r*1.75,r*.45,0,0,Math.PI);ctx.strokeStyle=p.c[0];ctx.lineWidth=5;ctx.stroke();ctx.restore()}
+  const lx=player.x-x,ly=player.y-y,ld=Math.hypot(lx,ly)||1,ox=lx/ld*r*.08,oy=ly/ld*r*.08;
+  const ex=r*.28,ey=-r*.08,er=r*.17,blink=((t+p.ph*3)%4.2)<.13;
+  for(const s of[-1,1]){
+    const cx=x+s*ex,cy=y+ey;
+    if(blink){ctx.strokeStyle='#2a1060';ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(cx-er,cy);ctx.lineTo(cx+er,cy);ctx.stroke()}
+    else{ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(cx,cy,er,er*1.15,0,0,7);ctx.fill();ctx.fillStyle='#2a1060';ctx.beginPath();ctx.arc(cx+ox,cy+oy,er*.55,0,7);ctx.fill()}
+  }
+  const happy=p===cur;ctx.strokeStyle='#2a1060';ctx.lineWidth=2.5;ctx.beginPath();
+  if(happy)ctx.arc(x,y+r*.18,r*.18,.15*Math.PI,.85*Math.PI);else{ctx.ellipse(x,y+r*.3,r*.07,r*.09,0,0,7)}
+  ctx.stroke();
+}
+function drawStar(x,y,rad,rot){ctx.beginPath();for(let i=0;i<8;i++){const a=rot+i*Math.PI/4,rr=i%2?rad*.42:rad;ctx.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}ctx.closePath();ctx.fill()}
+
+function draw(){
+  const bg=ctx.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#0e0624');bg.addColorStop(1,'#33127a');
+  ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+  for(const s of sky){const yy=((s.y*H-cam*.18*s.z)%H+H)%H;ctx.globalAlpha=.25+.55*Math.abs(Math.sin(t*.8+s.tw));ctx.fillStyle='#fff';ctx.fillRect(s.x*W,yy,s.z*2,s.z*2)}
+  ctx.globalAlpha=1;ctx.save();
+  ctx.translate((R()-.5)*shake,(R()-.5)*shake-cam);
+  if(cur&&state!=='over'){
+    const rr=cur.r+16;ctx.setLineDash([3,7]);ctx.strokeStyle='rgba(255,255,255,.25)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(cur.x,cur.y,rr,0,7);ctx.stroke();ctx.setLineDash([]);
+    if(state==='play'){const f=Math.max(0,1-(t-orbitStart)/cur.hold);ctx.strokeStyle=f<.3?'#ff6b5b':'rgba(255,255,255,.7)';ctx.lineWidth=4;ctx.lineCap='round';ctx.beginPath();ctx.arc(cur.x,cur.y,rr+12,-Math.PI/2,-Math.PI/2+f*6.283*Math.sign(cur.w),cur.w<0);ctx.stroke()}
+    if(player.mode==='orbit'){const d=Math.sign(cur.w),tx=-Math.sin(player.a)*d,ty=Math.cos(player.a)*d;ctx.strokeStyle='rgba(255,226,138,.35)';ctx.lineWidth=2;ctx.setLineDash([2,8]);ctx.beginPath();ctx.moveTo(player.x,player.y);ctx.lineTo(player.x+tx*90,player.y+ty*90);ctx.stroke();ctx.setLineDash([])}
+  }
+  ctx.fillStyle='#ffd24a';
+  for(const g of gems)if(!g.got){const b=Math.sin(t*3+g.ph)*3;ctx.globalAlpha=.25;ctx.beginPath();ctx.arc(g.x,g.y+b,16,0,7);ctx.fill();ctx.globalAlpha=1;drawStar(g.x,g.y+b,12,t*1.5+g.ph)}
+  for(const p of planets)drawPlanet(p);
+  player.trail.forEach((q,i)=>{const k=i/player.trail.length;ctx.globalAlpha=k*.5;ctx.fillStyle='#ffe38a';ctx.beginPath();ctx.arc(q.x,q.y,2+k*6,0,7);ctx.fill()});
+  ctx.globalAlpha=1;
+  if(state!=='over'){const pg=ctx.createRadialGradient(player.x,player.y,1,player.x,player.y,20);pg.addColorStop(0,'#fff');pg.addColorStop(.35,'#ffe38a');pg.addColorStop(1,'rgba(255,200,80,0)');ctx.fillStyle=pg;ctx.beginPath();ctx.arc(player.x,player.y,20,0,7);ctx.fill()}
+  for(const q of parts){ctx.globalAlpha=Math.max(0,q.life);ctx.fillStyle=q.col;ctx.fillRect(q.x-q.s/2,q.y-q.s/2,q.s,q.s)}
+  ctx.font='800 22px "Baloo 2",system-ui';ctx.textAlign='center';
+  for(const q of pops){ctx.globalAlpha=Math.max(0,q.life);ctx.fillStyle=q.col;ctx.fillText(q.txt,q.x,q.y)}
+  ctx.restore();ctx.globalAlpha=1;
+}
+
+let last=0;
+function frame(ts){const dt=Math.min(.033,(ts-last)/1000||0);last=ts;update(dt);draw();requestAnimationFrame(frame)}
+function start(data){best=Math.max(+(data&&data.best)||0,loadBest());newGame();state='title';t=1.2;update(0);requestAnimationFrame(frame)}
+window.claude?.hot?.snapshot?.(()=>({best}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
