@@ -37,6 +37,5 @@ Your comet is stuck circling a little planet. Tap to fling it into space, and la
 - Spend stars on permanent boosts: longer orbits, wider landings, a star magnet, starting shields and a payout multiplier.
 - Unlock comet skins, up to a rainbow trail.
 - A daily challenge gives everyone the same sky each day.
-- Climb the online leaderboard.
 
 Made for phones: one thumb, portrait, sound on.
