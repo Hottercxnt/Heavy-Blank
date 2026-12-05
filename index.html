@@ -40,6 +40,29 @@ button{font:inherit;color:inherit;cursor:pointer;border:0}
 .tap:active,.alt:active,.skin:active{transform:scale(.96)}
 @media(prefers-reduced-motion:no-preference){.tap{animation:pulse 1.4s ease-in-out infinite}}
 @keyframes pulse{50%{transform:scale(1.05)}}
+body.menu .mid{visibility:hidden}
+#title{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;overflow:hidden;padding:calc(env(safe-area-inset-top,0px) + 72px) max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 24px) max(16px,env(safe-area-inset-left,0px));}
+.logo{margin:0;font-size:clamp(64px,21vw,104px);line-height:.9;letter-spacing:-.03em;font-weight:800;text-shadow:0 6px 0 rgba(0,0,0,.3)}
+.logo span{display:block;color:var(--gold)}
+.tbest{margin-top:10px;font-size:17px;font-weight:600;color:var(--soft)}
+.orbwrap{position:relative;width:min(56vw,250px,30vh);aspect-ratio:1;margin-block:clamp(52px,8vh,80px)}
+.orbwrap::before{content:"";position:absolute;inset:-45%;border-radius:50%;background:radial-gradient(circle,rgba(255,190,40,.42),rgba(255,190,40,.1) 45%,transparent 68%);pointer-events:none}
+.orb{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fff 0 5%,#ffe794 18%,#ffc21a 55%,#d97a00 100%);box-shadow:0 0 0 12px rgba(255,210,74,.16),0 0 0 28px rgba(255,210,74,.07),inset -14px -18px 0 rgba(160,60,0,.22);color:#3a1470;display:grid;place-content:center;justify-items:center;gap:2px;font-weight:800;font-size:clamp(30px,9vw,42px);line-height:1}
+.orb svg{width:38%;height:auto;margin-left:8%}
+.orb:active{transform:scale(.93)}
+.ring{position:absolute;inset:-22%;border-radius:50%;border:2px dashed rgba(255,255,255,.28);pointer-events:none}
+.ring i{position:absolute;left:50%;top:-11px;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:radial-gradient(circle,var(--sc,#fff) 0 25%,var(--sg,#ffe38a) 50%,transparent 72%);box-shadow:-14px 0 14px -6px var(--sg,#ffe38a)}
+.deco{position:absolute;border-radius:50%;pointer-events:none}
+.d1{width:130px;height:130px;left:-74px;top:16%;background:radial-gradient(circle at 35% 30%,#fff 0 4%,#6ff0c0 20%,#169a70);opacity:.85}
+.d2{width:90px;height:90px;right:-34px;bottom:27%;background:radial-gradient(circle at 35% 30%,#fff 0 4%,#ff9be4 22%,#c03aa6);opacity:.85}
+.d3{width:16px;height:16px;right:16%;top:13%;background:#c6a6ff;opacity:.7}
+.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:min(420px,100%)}
+.duo .alt{border-radius:20px;min-height:64px;background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.12)}
+.hint{margin:0 0 14px;font-size:15px;color:var(--soft)}
+@media(prefers-reduced-motion:no-preference){.orb{animation:throb 1.6s ease-in-out infinite}.ring{animation:spin 3.2s linear infinite}.d2{animation:bob 5s ease-in-out infinite}}
+@keyframes throb{50%{transform:scale(1.06)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes bob{50%{transform:translateY(14px)}}
 .share{font-size:14px;background:rgba(0,0,0,.3);border-radius:10px;padding:8px;-webkit-user-select:text;user-select:text}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
 .skin{background:rgba(255,255,255,.07);border:2px solid transparent;border-radius:16px;padding:10px 4px;display:grid;justify-items:center;gap:2px}
@@ -61,13 +84,22 @@ button{font:inherit;color:inherit;cursor:pointer;border:0}
   </button>
 </div>
 
-<div class="panel" id="title">
-  <h1>Orbit <span>Hop</span></h1>
-  <p>Tap to fling your comet. Land on the next planet before the ring runs out. Watch out for black holes.</p>
-  <div class="btns">
-    <button class="tap" id="bPlay">Play</button>
-    <button class="alt" id="bDaily">Daily challenge<small id="dailyInfo"></small></button>
-    <button class="alt" id="bSkins">Comet skins</button>
+<div id="title">
+  <i class="deco d1"></i><i class="deco d2"></i><i class="deco d3"></i>
+  <div>
+    <h1 class="logo">Orbit<span>Hop</span></h1>
+    <div class="tbest" id="tBest"></div>
+  </div>
+  <div class="orbwrap">
+    <div class="ring" id="ring"><i></i></div>
+    <button class="orb" id="bPlay" aria-label="Play"><svg viewBox="0 0 24 24"><path d="M6 3.5v17a1 1 0 0 0 1.5.86l14-8.5a1 1 0 0 0 0-1.72l-14-8.5A1 1 0 0 0 6 3.5z" fill="currentColor"/></svg>Play</button>
+  </div>
+  <div style="width:100%;display:grid;justify-items:center">
+    <p class="hint">Tap to fling your comet. Land on the next planet.</p>
+    <div class="duo">
+      <button class="alt" id="bDaily">Daily<small id="dailyInfo"></small></button>
+      <button class="alt" id="bSkins">Skins<small id="skinInfo"></small></button>
+    </div>
   </div>
 </div>
 
@@ -242,15 +274,20 @@ function die(cause){
   $('bShare').hidden=mode!=='daily';$('bShare').textContent='Copy result';$('shareTxt').hidden=true;
   show('over');
 }
-function show(id){for(const p of['title','over','skins'])$(p).hidden=p!==id}
+function show(id){for(const p of['title','over','skins'])$(p).hidden=p!==id;document.body.classList.toggle('menu',id==='title'||id==='skins');if(id==='title')menuUI()}
+function menuUI(){
+  const d=S.daily[todayKey()],sk=skin();
+  $('tBest').textContent=S.best?'Best '+S.best:'Can you reach 10?';
+  $('dailyInfo').textContent=d?"Today's best "+d:'New layout today';
+  $('skinInfo').textContent=sk.name+' · ★ '+S.bank;
+  $('ring').style.setProperty('--sc',sk.core);$('ring').style.setProperty('--sg',sk.trail==='rainbow'?sk.glow:sk.glow);
+}
 function startRun(m){
   audio();mode=m;g=m==='daily'?mulberry(hashStr('orbit-hop/'+todayKey())):Math.random;
   newGame();state='play';orbitStart=t;show(null);
 }
 function menu(){
-  mode='free';g=Math.random;newGame();state='title';
-  const d=S.daily[todayKey()];$('dailyInfo').textContent=d?"Today's best "+d:'Same layout for everyone today';
-  show('title');
+  mode='free';g=Math.random;newGame();state='title';show('title');
 }
 function skinsUI(){
   $('sBank').textContent=S.bank;
@@ -374,7 +411,9 @@ function draw(){
   ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
   ctx.fillStyle='#fff';
   for(const s of sky){const yy=((s.y*H-cam*.18*s.z)%H+H)%H;ctx.globalAlpha=.25+.55*Math.abs(Math.sin(t*.8+s.tw));ctx.fillRect(s.x*W,yy,s.z*2,s.z*2)}
-  ctx.globalAlpha=1;ctx.save();
+  ctx.globalAlpha=1;
+  if(state==='title')return;
+  ctx.save();
   ctx.translate((R()-.5)*shake,(R()-.5)*shake-cam);
   for(const h of holes)drawHole(h);
   if(cur&&state!=='over'){
